@@ -60,6 +60,10 @@ import com.dragon.reminder.dragonApp
 import com.dragon.reminder.ui.components.DragonLogo
 import com.dragon.reminder.ui.theme.DragonColors
 import com.dragon.reminder.util.Permissions
+import com.dragon.reminder.util.Contact
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,6 +211,29 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
             }
 
+            Block("👨‍💻 مطوّر التطبيق") {
+                Text(
+                    "تابع صفحتنا على فيسبوك للتحديثات الجديدة والاقتراحات والدعم.",
+                    color = DragonColors.Text,
+                    fontSize = 14.sp,
+                )
+                Button(
+                    onClick = {
+                        Contact.start(
+                            context,
+                            Intent(Intent.ACTION_VIEW, Uri.parse(DEVELOPER_FACEBOOK_URL))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            "لا يوجد متصفح لفتح الرابط",
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1877F2),
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("📘 صفحتنا على فيسبوك", fontWeight = FontWeight.Bold) }
+            }
+
             Column(
                 Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,7 +241,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 DragonLogo(size = 64.dp)
                 Text("DRAGON REMINDER", color = DragonColors.Gold, fontWeight = FontWeight.Black)
                 Text(
-                    "الإصدار 1.0.0",
+                    "الإصدار 1.1.0",
                     color = DragonColors.TextDim,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,
@@ -280,3 +307,5 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
         )
     }
 }
+
+const val DEVELOPER_FACEBOOK_URL = "https://www.facebook.com/share/1DtpmwzTfm/"
