@@ -21,6 +21,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dragon.reminder.dragonApp
+import com.dragon.reminder.ui.clients.ClientDetailScreen
+import com.dragon.reminder.ui.clients.ClientsScreen
 import com.dragon.reminder.ui.edit.EditReminderScreen
 import com.dragon.reminder.ui.home.HomeScreen
 import com.dragon.reminder.ui.settings.SettingsScreen
@@ -78,15 +80,38 @@ private fun AppNavigation() {
                 onAdd = { nav.navigate("edit/0") },
                 onEdit = { id -> nav.navigate("edit/$id") },
                 onSettings = { nav.navigate("settings") },
+                onClients = { nav.navigate("clients") },
             )
         }
         composable(
-            route = "edit/{id}",
-            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+            route = "edit/{id}?clientId={clientId}",
+            arguments = listOf(
+                navArgument("id") { type = NavType.LongType },
+                navArgument("clientId") { type = NavType.LongType; defaultValue = -1L },
+            ),
         ) { entry ->
+            val clientId = entry.arguments?.getLong("clientId") ?: -1L
             EditReminderScreen(
                 id = entry.arguments?.getLong("id") ?: 0L,
+                initialClientId = clientId.takeIf { it > 0 },
                 onDone = { nav.popBackStack() },
+            )
+        }
+        composable("clients") {
+            ClientsScreen(
+                onBack = { nav.popBackStack() },
+                onOpen = { id -> nav.navigate("client/$id") },
+            )
+        }
+        composable(
+            route = "client/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            ClientDetailScreen(
+                clientId = entry.arguments?.getLong("id") ?: 0L,
+                onBack = { nav.popBackStack() },
+                onNewReminder = { cid -> nav.navigate("edit/0?clientId=$cid") },
+                onEditReminder = { rid -> nav.navigate("edit/$rid") },
             )
         }
         composable("settings") {

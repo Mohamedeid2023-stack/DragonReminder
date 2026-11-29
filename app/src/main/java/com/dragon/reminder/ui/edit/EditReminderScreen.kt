@@ -78,13 +78,25 @@ import com.dragon.reminder.ui.components.DragonDatePickerDialog
 import com.dragon.reminder.ui.components.DragonTimePickerDialog
 import com.dragon.reminder.ui.theme.DragonColors
 import com.dragon.reminder.util.Fmt
+import com.dragon.reminder.util.Contact
+import com.dragon.reminder.domain.Money
+import com.dragon.reminder.domain.PRE_REMINDER_OPTIONS
+import com.dragon.reminder.domain.WhatsApp
+import com.dragon.reminder.domain.preReminderLabel
+import com.dragon.reminder.ui.clients.ClientAvatar
+import com.dragon.reminder.ui.clients.ClientEditDialog
+import com.dragon.reminder.ui.clients.ClientPickerDialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun EditReminderScreen(id: Long, onDone: () -> Unit) {
+fun EditReminderScreen(id: Long, initialClientId: Long? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val app = context.dragonApp
-    val vm: EditViewModel = viewModel(key = "edit_$id") { EditViewModel(app, id) }
+    val vm: EditViewModel = viewModel(key = "edit_${id}_$initialClientId") { EditViewModel(app, id, initialClientId) }
+    val clients by vm.clients.collectAsStateWithLifecycle(initialValue = emptyList())
+    var showClientPicker by remember { mutableStateOf(false) }
+    var addingClient by remember { mutableStateOf(false) }
 
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
@@ -181,6 +193,26 @@ fun EditReminderScreen(id: Long, onDone: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Section("👤 العميل") {
+                OutlinedButton(
+                    onClick = { showClientPicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, DragonColors.Gold.copy(alpha = 0.5f)),
+                ) {
+                    val name = vm.clientName
+                    if (name != null) {
+                        ClientAvatar(name, 28.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(name, color = DragonColors.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text("تغيير", color = DragonColors.Gold, fontSize = 13.sp)
+                    } else {
+                        Text("اختيار عميل (اختياري)", color = DragonColors.TextDim, modifier = Modifier.weight(1f))
+                        Text("➕", fontSize = 16.sp)
+                    }
+                }
+            }
+
             Section("التفاصيل") {
                 OutlinedTextField(
                     value = vm.title,
@@ -236,6 +268,81 @@ fun EditReminderScreen(id: Long, onDone: () -> Unit) {
                     ReminderType.entries.forEach { t ->
                         Chip(selected = vm.type == t, label = "${t.emoji} ${t.label}") { vm.type = t }
                     }
+                }
+            }
+
+            if (vm.type == ReminderType.COLLECTION) {
+                Section("💰 مبلغ التحصيل") {
+                    OutlinedTextField(
+                        value = vm.amountText,
+                        onValueChange = vm::onAmountChange,
+                        label = { Text("المبلغ المطلوب تحصيله") },
+                        suffix = { Text(Money.CURRENCY) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors(),
+                    )
+                }
+            }
+
+            Section("⏳ تذكير مسبق قبل الموعد") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    PRE_REMINDER_OPTIONS.forEach { (minutes, label) ->
+                        Chip(selected = vm.preReminderMinutes == minutes, label = label) {
+                            vm.preReminderMinutes = minutes
+                        }
+                    }
+                }
+                if (vm.preReminderMinutes > 0) {
+                    Text(
+                        "سيصلك إشعار خفيف ${preReminderLabel(vm.preReminderMinutes)}، ثم يرن المنبه في موعده.",
+                        fontSize = 12.sp,
+                        color = DragonColors.TextDim,
+                    )
+                }
+            }
+
+            if (vm.phone.isNotBlank()) {
+                Section("💬 رسالة واتساب الجاهزة") {
+                    val template = vm.whatsappMessage.ifBlank { WhatsApp.defaultTemplate(vm.type) }
+                    OutlinedTextField(
+                        value = vm.whatsappMessage,
+                        onValueChange = { vm.whatsappMessage = it },
+                        placeholder = { Text(WhatsApp.defaultTemplate(vm.type), fontSize = 13.sp) },
+                        minLines = 2,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = fieldColors(),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("{الاسم}", "{المبلغ}", "{التاريخ}", "{الوقت}").forEach { tag ->
+                            Chip(selected = false, label = "+ $tag") {
+                                val base = vm.whatsappMessage.ifBlank { WhatsApp.defaultTemplate(vm.type) }
+                                vm.whatsappMessage = base.trimEnd() + " " + tag
+                            }
+                        }
+                    }
+                    val preview = WhatsApp.fill(
+                        template,
+                        vm.clientName,
+                        Money.parse(vm.amountText),
+                        Fmt.date(vm.date),
+                        Fmt.time(vm.time.hour, vm.time.minute),
+                    )
+                    Text("معاينة:", fontSize = 12.sp, color = DragonColors.TextDim)
+                    Text(preview, fontSize = 14.sp, color = DragonColors.Text)
+                    TextButton(onClick = { Contact.whatsapp(context, vm.phone, preview) }) {
+                        Text("💬 تجربة الآن في واتساب", color = DragonColors.GreenBright)
+                    }
+                    Text(
+                        "عند حلول الموعد يظهر زر «واتساب» في شاشة التنبيه ويفتح المحادثة بهذه الرسالة؛ أنت من يضغط إرسال.",
+                        fontSize = 12.sp,
+                        color = DragonColors.TextDim,
+                    )
                 }
             }
 
@@ -311,6 +418,23 @@ fun EditReminderScreen(id: Long, onDone: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showClientPicker) {
+        ClientPickerDialog(
+            clients = clients,
+            selectedId = vm.clientId,
+            onDismiss = { showClientPicker = false },
+            onPick = { c -> vm.selectClient(c); showClientPicker = false },
+            onAddNew = { showClientPicker = false; addingClient = true },
+        )
+    }
+    if (addingClient) {
+        ClientEditDialog(
+            initial = null,
+            onDismiss = { addingClient = false },
+            onSave = { c -> vm.addClient(c); addingClient = false },
+        )
     }
 
     if (showDate) {

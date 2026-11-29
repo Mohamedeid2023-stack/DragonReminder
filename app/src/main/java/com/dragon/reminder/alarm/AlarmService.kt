@@ -128,7 +128,10 @@ class AlarmService : Service() {
         runBlocking(Dispatchers.IO) { dragonApp.repository.get(id) }
 
     private fun present(reminder: Reminder) {
-        goForeground(Notifications.alarmNotification(this, reminder))
+        val clientName = reminder.clientId?.let { cid ->
+            runBlocking(Dispatchers.IO) { dragonApp.clients.get(cid)?.name }
+        }
+        goForeground(Notifications.alarmNotification(this, reminder, clientName))
         _ringing.value = reminder.id
         acquireWakeLock()
         val settings = runBlocking(Dispatchers.IO) {

@@ -31,6 +31,7 @@ object Categorizer {
         dateFilter: DateFilter,
         zone: ZoneId,
         today: LocalDate,
+        clientNames: Map<Long, String> = emptyMap(),
     ): Boolean {
         if (type != null && r.reminderType() != type) return false
         val q = query.trim()
@@ -38,7 +39,8 @@ object Categorizer {
             val hit = r.title.contains(q, ignoreCase = true) ||
                 r.message.contains(q, ignoreCase = true) ||
                 (r.phone?.contains(q) == true) ||
-                r.reminderType().label.contains(q)
+                r.reminderType().label.contains(q) ||
+                (r.clientId?.let { clientNames[it] }?.contains(q, ignoreCase = true) == true)
             if (!hit) return false
         }
         val d = Instant.ofEpochMilli(r.nextFireAt()).atZone(zone).toLocalDate()
@@ -62,10 +64,11 @@ object Categorizer {
         type: ReminderType? = null,
         dateFilter: DateFilter = DateFilter.All,
         zone: ZoneId = ZoneId.systemDefault(),
+        clientNames: Map<Long, String> = emptyMap(),
     ): Categorized {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val endOfToday = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val filtered = all.filter { matches(it, query, type, dateFilter, zone, today) }
+        val filtered = all.filter { matches(it, query, type, dateFilter, zone, today, clientNames) }
 
         val active = filtered.filter { it.isActive() }.sortedBy { it.nextFireAt() }
         return Categorized(

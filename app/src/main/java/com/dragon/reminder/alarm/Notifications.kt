@@ -15,6 +15,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.dragon.reminder.R
 import com.dragon.reminder.data.Reminder
+import com.dragon.reminder.domain.Money
+import com.dragon.reminder.domain.preReminderLabel
 import com.dragon.reminder.ui.AlarmActivity
 import com.dragon.reminder.ui.MainActivity
 import com.dragon.reminder.util.Fmt
@@ -22,8 +24,10 @@ import com.dragon.reminder.util.Fmt
 object Notifications {
     const val CHANNEL_ALARM = "dragon_alarm_v1"
     const val CHANNEL_INFO = "dragon_info_v1"
+    const val CHANNEL_PRE = "dragon_pre_v1"
     const val ALARM_NOTIFICATION_ID = 7001
     const val MISSED_NOTIFICATION_ID = 7002
+    private const val PRE_NOTIFICATION_BASE = 100_000
     private val GOLD = Color.rgb(0xD4, 0xAF, 0x37)
 
     fun createChannels(context: Context) {
@@ -41,7 +45,10 @@ object Notifications {
         val info = NotificationChannel(
             CHANNEL_INFO, "تنبيهات عامة", NotificationManager.IMPORTANCE_DEFAULT
         ).apply { description = "تذكيرات فائتة وملاحظات التطبيق" }
-        nm.createNotificationChannels(listOf(alarm, info))
+        val pre = NotificationChannel(
+            CHANNEL_PRE, "تذكير مسبق", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "تنبيه خفيف قبل موعد المنبه" }
+        nm.createNotificationChannels(listOf(alarm, info, pre))
     }
 
     fun canPost(context: Context): Boolean {
@@ -51,7 +58,7 @@ object Notifications {
         return permissionOk && NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
-    fun alarmNotification(context: Context, r: Reminder): Notification {
+    fun alarmNotification(context: Context, r: Reminder, clientName: String? = null): Notification {
         val type = r.reminderType()
         val fullScreen = PendingIntent.getActivity(
             context,
@@ -73,6 +80,8 @@ object Notifications {
         )
         val body = buildString {
             if (r.message.isNotBlank()) append(r.message).append('\n')
+            if (!clientName.isNullOrBlank()) append("👤 ").append(clientName).append('\n')
+            r.amount?.let { append("💰 ").append(Money.format(it)).append('\n') }
             append(type.emoji).append(' ').append(type.label)
             append(" • ").append(Fmt.time(r.nextFireAt()))
             if (r.hasPhone()) append("\n📞 ").append(r.phone)
@@ -116,6 +125,39 @@ object Notifications {
             .setContentText("جارٍ التحضير…")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
+
+    /** Heads-up notification shown [Reminder.preReminderMinutes] before the alarm. */
+    fun showPreReminder(context: Context, r: Reminder, clientName: String?) {
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context,
+            RequestCodes.code(r.id, RequestCodes.SHOW_APP),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = buildString {
+            append("الموعد ").append(Fmt.dateTime(r.triggerAt))
+            if (!clientName.isNullOrBlank()) append(" • ").append(clientName)
+            r.amount?.let { append(" • ").append(Money.format(it)) }
+        }
+        val n = NotificationCompat.Builder(context, CHANNEL_PRE)
+            .setSmallIcon(R.drawable.ic_stat_dragon)
+            .setColor(GOLD)
+            .setContentTitle("⏳ ${preReminderLabel(r.preReminderMinutes)}: ${r.title}")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(if (r.message.isBlank()) text else "$text\n${r.message}"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            context.getSystemService(NotificationManager::class.java)
+                .notify(PRE_NOTIFICATION_BASE + (r.id % 100_000).toInt(), n)
+        } catch (e: SecurityException) {
+            // Permission revoked; nothing else to do.
+        }
+    }
 
     fun showMissed(context: Context, count: Int) {
         if (!canPost(context)) return

@@ -20,6 +20,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,7 +57,10 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.dragon.reminder.alarm.AlarmService
+import com.dragon.reminder.data.Client
 import com.dragon.reminder.data.Reminder
+import com.dragon.reminder.domain.Money
+import com.dragon.reminder.util.Contact
 import com.dragon.reminder.dragonApp
 import com.dragon.reminder.ui.components.DragonLogo
 import com.dragon.reminder.ui.theme.DragonColors
@@ -135,15 +141,24 @@ class AlarmActivity : ComponentActivity() {
     }
 
     /** Opens the dialer pre-filled; the user presses the call button himself. */
-    private fun dial(phone: String) {
+    private fun dial(phone: String) = openAfterUnlock(Contact.dialIntent(phone), "لا يوجد تطبيق اتصال")
+
+    /** Opens WhatsApp with the message ready; the user presses send himself. */
+    private fun whatsapp(phone: String, text: String) {
+        val intent = Contact.whatsappIntent(phone, text)
+        if (intent == null) {
+            Toast.makeText(this, "رقم الهاتف غير صالح لواتساب", Toast.LENGTH_SHORT).show()
+            return
+        }
+        openAfterUnlock(intent, "واتساب غير مثبت على الهاتف")
+    }
+
+    private fun openAfterUnlock(target: Intent, errorText: String) {
         val go = {
             try {
-                startActivity(
-                    Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                startActivity(target)
             } catch (e: ActivityNotFoundException) {
-                Toast.makeText(this, "لا يوجد تطبيق اتصال", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, errorText, Toast.LENGTH_SHORT).show()
             }
             finish()
         }
@@ -177,14 +192,24 @@ class AlarmActivity : ComponentActivity() {
         val reminder by produceState<Reminder?>(null, id) {
             dragonApp.repository.observe(id).collect { value = it }
         }
+        val clientId = reminder?.clientId
+        val client by produceState<Client?>(null, clientId) {
+            if (clientId == null) value = null
+            else dragonApp.clients.observe(clientId).collect { value = it }
+        }
 
         AlarmScreen(
             reminder = reminder,
+            clientName = client?.name,
             onStop = { stop(id) },
             onSnooze = { snooze(id) },
             onCall = { phone ->
                 AlarmService.send(this, AlarmService.ACTION_STOP, id)
                 dial(phone)
+            },
+            onWhatsApp = { r, phone ->
+                AlarmService.send(this, AlarmService.ACTION_STOP, id)
+                whatsapp(phone, Contact.whatsappText(r, client?.name))
             },
         )
     }
@@ -193,9 +218,11 @@ class AlarmActivity : ComponentActivity() {
 @Composable
 private fun AlarmScreen(
     reminder: Reminder?,
+    clientName: String?,
     onStop: () -> Unit,
     onSnooze: () -> Unit,
     onCall: (String) -> Unit,
+    onWhatsApp: (Reminder, String) -> Unit,
 ) {
     val pulse = rememberInfiniteTransition(label = "pulse")
     val scale by pulse.animateFloat(
@@ -265,6 +292,17 @@ private fun AlarmScreen(
                     color = DragonColors.GoldLight,
                     fontSize = 15.sp,
                 )
+                if (!clientName.isNullOrBlank()) {
+                    Text("👤 $clientName", color = DragonColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
+                reminder.amount?.let { amount ->
+                    Text(
+                        "💰 " + Money.format(amount),
+                        color = DragonColors.Gold,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 if (reminder.hasPhone()) {
                     Text("📞 ${reminder.phone}", color = DragonColors.Text, fontSize = 16.sp)
                 }
@@ -304,20 +342,36 @@ private fun AlarmScreen(
             }
 
             val phone = reminder?.phone
-            if (!phone.isNullOrBlank()) {
+            if (reminder != null && !phone.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { onCall(phone) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DragonColors.GreenBright,
-                        contentColor = DragonColors.Text,
-                    ),
-                ) { Text("📞  اتصال الآن", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                Row(Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onCall(phone) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DragonColors.GreenBright,
+                            contentColor = DragonColors.Text,
+                        ),
+                    ) { Text("📞 اتصال الآن", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = { onWhatsApp(reminder, phone) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WhatsAppGreen,
+                            contentColor = Color.White,
+                        ),
+                    ) { Text("💬 واتساب", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                }
             }
         }
     }
 }
+
+private val WhatsAppGreen = Color(0xFF1FA855)

@@ -39,21 +39,46 @@ class AlarmScheduler(private val context: Context) {
             Log.w(TAG, "Exact alarm refused, using inexact alarm", e)
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, fire)
         }
+        schedulePreReminder(reminder)
+    }
+
+    /** Gentle heads-up notification before the real alarm (no ringing). */
+    private fun schedulePreReminder(reminder: Reminder) {
+        val preAt = reminder.preReminderAt() ?: return
+        if (preAt <= System.currentTimeMillis()) return
+        val pi = preferPendingIntent(reminder.id, reminder.nextFireAt())
+        try {
+            if (canScheduleExact()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, pi)
+            }
+        } catch (e: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, preAt, pi)
+        }
     }
 
     fun cancel(id: Long) {
         alarmManager.cancel(firePendingIntent(id, 0L))
+        alarmManager.cancel(preferPendingIntent(id, 0L))
     }
 
-    private fun firePendingIntent(id: Long, at: Long): PendingIntent {
+    private fun firePendingIntent(id: Long, at: Long): PendingIntent =
+        receiverIntent(id, at, AlarmReceiver.ACTION_FIRE, "reminder", RequestCodes.FIRE)
+
+    /** [at] is the time of the main alarm the heads-up belongs to (used to detect stale ones). */
+    private fun preferPendingIntent(id: Long, at: Long): PendingIntent =
+        receiverIntent(id, at, AlarmReceiver.ACTION_PRE, "pre", RequestCodes.PRE)
+
+    private fun receiverIntent(id: Long, at: Long, action: String, scheme: String, slot: Int): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java)
-            .setAction(AlarmReceiver.ACTION_FIRE)
-            .setData(Uri.parse("dragon://reminder/$id"))
+            .setAction(action)
+            .setData(Uri.parse("dragon://$scheme/$id"))
             .putExtra(AlarmReceiver.EXTRA_ID, id)
             .putExtra(AlarmReceiver.EXTRA_AT, at)
         return PendingIntent.getBroadcast(
             context,
-            RequestCodes.code(id, RequestCodes.FIRE),
+            RequestCodes.code(id, slot),
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -72,6 +97,8 @@ object RequestCodes {
     const val STOP = 3
     const val SNOOZE = 4
     const val CALL = 5
+    const val PRE = 6
+    const val WHATSAPP = 7
 
     fun code(id: Long, slot: Int): Int = ((id % 200_000_000L) * 8 + slot).toInt()
 }

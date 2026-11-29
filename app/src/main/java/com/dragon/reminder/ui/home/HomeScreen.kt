@@ -87,6 +87,12 @@ import com.dragon.reminder.ui.components.DragonDatePickerDialog
 import com.dragon.reminder.ui.components.DragonLogo
 import com.dragon.reminder.ui.theme.DragonColors
 import com.dragon.reminder.util.Fmt
+import com.dragon.reminder.util.Contact
+import com.dragon.reminder.domain.Money
+import com.dragon.reminder.domain.MoneySummary
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.dragon.reminder.util.PermissionStatus
 import com.dragon.reminder.util.Permissions
 import java.time.LocalDate
@@ -100,10 +106,11 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onEdit: (Long) -> Unit,
     onSettings: () -> Unit,
+    onClients: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.dragonApp
-    val vm: HomeViewModel = viewModel { HomeViewModel(app.repository) }
+    val vm: HomeViewModel = viewModel { HomeViewModel(app.repository, app.clients) }
     val state by vm.state.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val typeFilter by vm.typeFilter.collectAsStateWithLifecycle()
@@ -115,6 +122,7 @@ fun HomeScreen(
 
     var toDelete by remember { mutableStateOf<Reminder?>(null) }
     var toPostpone by remember { mutableStateOf<Reminder?>(null) }
+    var toCollect by remember { mutableStateOf<Reminder?>(null) }
     var pickDate by remember { mutableStateOf(false) }
 
     val lists = state.lists
@@ -150,6 +158,9 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onClients) {
+                        Icon(Icons.Filled.Person, contentDescription = "العملاء", tint = DragonColors.Gold)
+                    }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "الإعدادات", tint = DragonColors.Gold)
                     }
@@ -172,6 +183,9 @@ fun HomeScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
+            if (state.money.hasAny) {
+                MoneyCard(state.money)
+            }
             if (!permissions.criticalOk) {
                 PermissionBanner(permissions, onFix = onSettings)
             }
@@ -285,6 +299,8 @@ fun HomeScreen(
                             onDone = { vm.markCompleted(r.id) },
                             onDelete = { toDelete = r },
                             onPostpone = { toPostpone = r },
+                            clientName = r.clientId?.let { state.clientNames[it] },
+                            onCollect = { toCollect = r },
                         )
                     }
                 }
@@ -304,6 +320,18 @@ fun HomeScreen(
                 }) { Text("حذف", color = DragonColors.Danger) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("إلغاء") } },
+        )
+    }
+
+    toCollect?.let { r ->
+        CollectDialog(
+            reminder = r,
+            onDismiss = { toCollect = null },
+            onConfirm = { amount ->
+                vm.markCollected(r.id, amount)
+                toCollect = null
+                Toast.makeText(context, "تم تسجيل تحصيل ${Money.format(amount)} ✓", Toast.LENGTH_SHORT).show()
+            },
         )
     }
 
@@ -406,6 +434,8 @@ private fun ReminderCard(
     onDone: () -> Unit,
     onDelete: () -> Unit,
     onPostpone: () -> Unit,
+    clientName: String?,
+    onCollect: () -> Unit,
 ) {
     val context = LocalContext.current
     val type = r.reminderType()
@@ -436,7 +466,13 @@ private fun ReminderCard(
                         textDecoration = if (completed) TextDecoration.LineThrough else null,
                         color = if (completed) DragonColors.TextDim else DragonColors.Text,
                     )
-                    Text(type.label, fontSize = 12.sp, color = DragonColors.Gold)
+                    Text(
+                        if (clientName != null) "${type.label} • 👤 $clientName" else type.label,
+                        fontSize = 12.sp,
+                        color = DragonColors.Gold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Box {
                     IconButton(onClick = { menu = true }) {
@@ -453,6 +489,21 @@ private fun ReminderCard(
                             leadingIcon = { Icon(Icons.Filled.Refresh, null) },
                             onClick = { menu = false; onPostpone() },
                         )
+                        if (!completed && r.isCollection()) {
+                            DropdownMenuItem(
+                                text = { Text("💰 تم التحصيل", color = DragonColors.Gold) },
+                                onClick = { menu = false; onCollect() },
+                            )
+                        }
+                        if (r.hasPhone()) {
+                            DropdownMenuItem(
+                                text = { Text("💬 واتساب") },
+                                onClick = {
+                                    menu = false
+                                    Contact.whatsapp(context, r.phone!!, Contact.whatsappText(r, clientName))
+                                },
+                            )
+                        }
                         if (!completed) {
                             DropdownMenuItem(
                                 text = { Text("تحديد كمكتمل") },
@@ -479,6 +530,15 @@ private fun ReminderCard(
                     modifier = Modifier.padding(end = 10.dp),
                 )
             }
+            val collected = r.collectedAmount
+            val amount = r.amount
+            if (collected != null) {
+                Spacer(Modifier.height(4.dp))
+                Text("✅ تم تحصيل " + Money.format(collected), fontSize = 14.sp, color = DragonColors.GreenBright, fontWeight = FontWeight.SemiBold)
+            } else if (amount != null) {
+                Spacer(Modifier.height(4.dp))
+                Text("💰 " + Money.format(amount), fontSize = 16.sp, color = DragonColors.Gold, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(8.dp))
             val at = r.nextFireAt()
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 10.dp)) {
@@ -492,19 +552,29 @@ private fun ReminderCard(
                     Text(Fmt.relative(at, now), fontSize = 12.sp, color = DragonColors.TextDim)
                 }
             }
-            val showChips = r.repeatMode().name != "NONE" || r.snoozedUntil != null || r.hasPhone()
+            val showChips = r.repeatMode().name != "NONE" || r.snoozedUntil != null || r.hasPhone() ||
+                r.preReminderMinutes > 0
             if (showChips) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (r.repeatMode().name != "NONE") SmallTag("🔁 " + r.repeatMode().label)
                     if (r.snoozedUntil != null && !completed) SmallTag("💤 مؤجل")
+                    if (r.preReminderMinutes > 0 && !completed) SmallTag("⏳")
                     if (r.hasPhone()) {
                         AssistChip(
                             onClick = { dial(context, r.phone!!) },
-                            label = { Text(r.phone!!, fontSize = 12.sp) },
+                            label = { Text("اتصال", fontSize = 12.sp) },
                             leadingIcon = {
                                 Icon(Icons.Filled.Call, null, tint = DragonColors.GreenBright)
                             },
+                            colors = AssistChipDefaults.assistChipColors(labelColor = DragonColors.Text),
+                            modifier = Modifier.height(30.dp),
+                        )
+                        AssistChip(
+                            onClick = {
+                                Contact.whatsapp(context, r.phone!!, Contact.whatsappText(r, clientName))
+                            },
+                            label = { Text("💬 واتساب", fontSize = 12.sp) },
                             colors = AssistChipDefaults.assistChipColors(labelColor = DragonColors.Text),
                             modifier = Modifier.height(30.dp),
                         )
@@ -576,4 +646,70 @@ fun dial(context: Context, phone: String) {
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "لا يوجد تطبيق اتصال على الهاتف", Toast.LENGTH_SHORT).show()
     }
+}
+
+@Composable
+private fun MoneyCard(m: MoneySummary) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = DragonColors.GreenDeep),
+        border = BorderStroke(1.dp, DragonColors.Gold.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+            MoneyCell("مستحق اليوم", m.dueToday, DragonColors.Gold, Modifier.weight(1f))
+            MoneyCell("متأخر", m.overdue, if (m.overdue > 0) DragonColors.Danger else DragonColors.TextDim, Modifier.weight(1f))
+            MoneyCell("حُصّل هذا الشهر", m.collectedThisMonth, DragonColors.GreenBright, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun MoneyCell(label: String, value: Double, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 11.sp, color = DragonColors.TextDim, maxLines = 1)
+        Text(Money.format(value), fontSize = 14.sp, color = color, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CollectDialog(reminder: Reminder, onDismiss: () -> Unit, onConfirm: (Double) -> Unit) {
+    val initial = reminder.amount?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() }.orEmpty()
+    var text by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("💰 تسجيل التحصيل") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("«${reminder.title}»", color = DragonColors.TextDim)
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = Money.sanitizeInput(it); error = false },
+                    label = { Text("المبلغ المُحصَّل") },
+                    suffix = { Text(Money.CURRENCY) },
+                    singleLine = true,
+                    isError = error,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (reminder.repeatMode().name != "NONE") {
+                    Text(
+                        "التذكير متكرر: سيُسجَّل هذا التحصيل وينتقل التذكير لموعده القادم.",
+                        fontSize = 12.sp,
+                        color = DragonColors.TextDim,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val v = Money.parse(text)
+                if (v == null) error = true else onConfirm(v)
+            }) { Text("تأكيد", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+    )
 }
