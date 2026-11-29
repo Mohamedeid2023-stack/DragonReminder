@@ -1,0 +1,60 @@
+name: Build DRAGON REMINDER APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Build signed Release APK (only if signing secrets exist)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          DRAGON_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          DRAGON_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          DRAGON_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/dragon-release.jks"
+            export DRAGON_KEYSTORE="$RUNNER_TEMP/dragon-release.jks"
+            ./gradlew assembleRelease --stacktrace
+          else
+            echo "No signing secrets configured - skipping release build."
+          fi
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DragonReminder-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DragonReminder-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
