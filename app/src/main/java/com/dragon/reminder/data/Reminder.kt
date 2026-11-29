@@ -25,10 +25,28 @@ data class Reminder(
     val snoozedUntil: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
+    // ---- v2 ----
+    /** Linked client (optional). */
+    val clientId: Long? = null,
+    /** Amount to collect (for "تحصيل مبلغ"). */
+    val amount: Double? = null,
+    /** Amount actually collected, once marked as collected. */
+    val collectedAmount: Double? = null,
+    val collectedAt: Long? = null,
+    /** WhatsApp message template; placeholders {الاسم} {المبلغ} {التاريخ} {الوقت}. */
+    val whatsappMessage: String? = null,
+    /** Gentle heads-up this many minutes before the alarm (0 = off). */
+    val preReminderMinutes: Int = 0,
 ) {
     fun nextFireAt(): Long = snoozedUntil ?: triggerAt
     fun reminderType(): ReminderType = ReminderType.from(type)
     fun repeatMode(): RepeatMode = RepeatMode.from(repeat)
     fun isActive(): Boolean = status == ReminderStatus.ACTIVE
     fun hasPhone(): Boolean = !phone.isNullOrBlank()
+    fun isCollection(): Boolean = reminderType() == ReminderType.COLLECTION
+    fun isCollected(): Boolean = collectedAt != null
+
+    /** Time of the heads-up notification, or null when disabled / not applicable. */
+    fun preReminderAt(): Long? =
+        if (preReminderMinutes > 0 && snoozedUntil == null) triggerAt - preReminderMinutes * 60_000L else null
 }

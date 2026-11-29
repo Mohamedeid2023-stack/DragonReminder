@@ -29,10 +29,29 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --stacktrace 2>&1 | tee -a build.log
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee -a build.log
+
+      - name: Report build errors as annotations
+        if: failure()
+        shell: bash
+        run: |
+          # Compiler / Gradle errors become readable annotations on the run.
+          grep -E '^e: |error:|What went wrong|FAILED|Exception|expected:<|but was' build.log \
+            | grep -v '^\s*at ' | head -80 > errs.txt || true
+          for f in app/build/test-results/testDebugUnitTest/*.xml; do
+            [ -f "$f" ] && grep -A3 '<failure' "$f" | head -20 >> errs.txt || true
+          done
+          msg=$(sed -e 's/%/%25/g' errs.txt | sed -e ':a;N;$!ba;s/\r/%0D/g;s/\n/%0A/g')
+          echo "::error title=Build errors::${msg}"
 
       - name: Build signed Release APK (only if signing secrets exist)
         env:

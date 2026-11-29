@@ -23,6 +23,15 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE status = 'ACTIVE'")
     suspend fun getActive(): List<Reminder>
 
+    @Query(
+        "SELECT * FROM reminders WHERE clientId = :clientId ORDER BY " +
+            "CASE WHEN snoozedUntil IS NULL THEN triggerAt ELSE snoozedUntil END DESC"
+    )
+    fun observeByClient(clientId: Long): Flow<List<Reminder>>
+
+    @Query("UPDATE reminders SET clientId = NULL WHERE clientId = :clientId")
+    suspend fun unlinkClient(clientId: Long)
+
     @Insert
     suspend fun insert(reminder: Reminder): Long
 

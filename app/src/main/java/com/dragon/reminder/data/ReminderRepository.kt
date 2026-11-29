@@ -18,6 +18,7 @@ class ReminderRepository(context: Context) {
 
     fun observeAll(): Flow<List<Reminder>> = dao.observeAll()
     fun observe(id: Long): Flow<Reminder?> = dao.observe(id)
+    fun observeByClient(clientId: Long): Flow<List<Reminder>> = dao.observeByClient(clientId)
     suspend fun get(id: Long): Reminder? = dao.get(id)
 
     fun canScheduleExact(): Boolean = scheduler.canScheduleExact()
@@ -50,6 +51,46 @@ class ReminderRepository(context: Context) {
                 completedAt = System.currentTimeMillis(),
             )
         )
+    }
+
+    /**
+     * Marks a collection reminder as collected with [collected] amount.
+     * One-time reminders become completed. Repeating ones (e.g. monthly rent) keep a completed
+     * history copy for this period and move on to their next occurrence.
+     */
+    suspend fun markCollected(id: Long, collected: Double) {
+        val r = dao.get(id) ?: return
+        val now = System.currentTimeMillis()
+        val next = Recurrence.next(r.triggerAt, r.repeatMode(), now)
+        scheduler.cancel(id)
+        if (next == null) {
+            dao.update(
+                r.copy(
+                    status = ReminderStatus.COMPLETED,
+                    snoozedUntil = null,
+                    completedAt = now,
+                    collectedAmount = collected,
+                    collectedAt = now,
+                )
+            )
+        } else {
+            dao.insert(
+                r.copy(
+                    id = 0,
+                    repeat = com.dragon.reminder.domain.RepeatMode.NONE.name,
+                    status = ReminderStatus.COMPLETED,
+                    snoozedUntil = null,
+                    completedAt = now,
+                    collectedAmount = collected,
+                    collectedAt = now,
+                    preReminderMinutes = 0,
+                    createdAt = now,
+                )
+            )
+            val updated = r.copy(triggerAt = next, snoozedUntil = null)
+            dao.update(updated)
+            scheduler.schedule(updated)
+        }
     }
 
     /** Snooze using the reminder's own snooze length. */
