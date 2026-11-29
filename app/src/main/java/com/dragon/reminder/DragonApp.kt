@@ -3,6 +3,7 @@ package com.dragon.reminder
 import android.app.Application
 import android.content.Context
 import com.dragon.reminder.alarm.Notifications
+import com.dragon.reminder.data.BackupManager
 import com.dragon.reminder.data.ClientRepository
 import com.dragon.reminder.data.ReminderRepository
 import com.dragon.reminder.data.SettingsStore
@@ -17,6 +18,8 @@ class DragonApp : Application() {
         private set
     lateinit var clients: ClientRepository
         private set
+    lateinit var backup: BackupManager
+        private set
 
     /** Survives activities/services so DB writes are never cancelled half-way. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -26,6 +29,7 @@ class DragonApp : Application() {
         settings = SettingsStore(this)
         repository = ReminderRepository(this)
         clients = ClientRepository(this)
+        backup = BackupManager(this)
         Notifications.createChannels(this)
     }
 }

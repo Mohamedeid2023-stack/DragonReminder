@@ -36,6 +36,11 @@ class ReminderRepository(context: Context) {
         return id
     }
 
+    /** Removes every alarm of every stored reminder from AlarmManager (before a restore). */
+    suspend fun cancelAllAlarms() {
+        dao.getAll().forEach { scheduler.cancel(it.id) }
+    }
+
     suspend fun delete(id: Long) {
         scheduler.cancel(id)
         dao.delete(id)

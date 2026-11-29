@@ -30,6 +30,15 @@ interface ClientDao {
     @Query("SELECT * FROM clients WHERE id = :id")
     suspend fun get(id: Long): Client?
 
+    @Query("SELECT * FROM clients")
+    suspend fun getAll(): List<Client>
+
+    @Query("DELETE FROM clients")
+    suspend fun deleteAll()
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<Client>)
+
     @Insert
     suspend fun insert(client: Client): Long
 

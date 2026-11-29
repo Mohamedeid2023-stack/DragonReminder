@@ -32,6 +32,15 @@ interface ReminderDao {
     @Query("UPDATE reminders SET clientId = NULL WHERE clientId = :clientId")
     suspend fun unlinkClient(clientId: Long)
 
+    @Query("SELECT * FROM reminders")
+    suspend fun getAll(): List<Reminder>
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAll()
+
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<Reminder>)
+
     @Insert
     suspend fun insert(reminder: Reminder): Long
 

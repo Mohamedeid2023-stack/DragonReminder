@@ -1,0 +1,77 @@
+package com.dragon.reminder
+
+import androidx.test.core.app.ApplicationProvider
+import com.dragon.reminder.data.BackupCodec
+import com.dragon.reminder.data.BackupData
+import com.dragon.reminder.data.BackupFormatException
+import com.dragon.reminder.data.CallLog
+import com.dragon.reminder.data.Client
+import com.dragon.reminder.data.Reminder
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class BackupTest {
+
+    private fun sample(): BackupData {
+        val future = System.currentTimeMillis() + 86_400_000L
+        return BackupData(
+            exportedAt = 123L,
+            clients = listOf(
+                Client(id = 5, name = "أحمد محمود", phone = "01001234567", notes = "شركة النور", createdAt = 1L),
+                Client(id = 6, name = "سارة", phone = null, notes = "", createdAt = 2L),
+            ),
+            reminders = listOf(
+                Reminder(
+                    id = 9, title = "تحصيل إيجار", message = "الشهر الحالي", phone = "01001234567",
+                    triggerAt = future, type = "COLLECTION", repeat = "MONTHLY", soundUri = null,
+                    soundName = "صوت التنين", snoozeMinutes = 10, status = "ACTIVE", snoozedUntil = null,
+                    createdAt = 3L, completedAt = null, clientId = 5, amount = 1500.5,
+                    collectedAmount = null, collectedAt = null, whatsappMessage = "مرحباً {الاسم}",
+                    preReminderMinutes = 60,
+                ),
+                Reminder(
+                    id = 10, title = "قديم", triggerAt = 1000L, status = "COMPLETED", completedAt = 2000L,
+                    createdAt = 4L, amount = 300.0, collectedAmount = 300.0, collectedAt = 2000L, clientId = 6,
+                ),
+            ),
+            calls = listOf(
+                CallLog(id = 3, clientId = 5, reminderId = 9, phone = "01001234567", contactName = "أحمد محمود",
+                    outcome = "NO_ANSWER", notes = "مشغول", at = 5L, followUpAt = 6L),
+            ),
+        )
+    }
+
+    @Test
+    fun encodeDecodeIsLossless() {
+        val data = sample()
+        assertEquals(data, BackupCodec.decode(BackupCodec.encode(data)))
+    }
+
+    @Test
+    fun restoreReplacesDatabase() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<DragonApp>()
+        val data = BackupCodec.decode(BackupCodec.encode(sample()))
+        app.clients.save(Client(name = "سيُحذف"))
+        app.backup.restore(data)
+        val snap = app.backup.snapshot()
+        assertEquals(data.clients.sortedBy { it.id }, snap.clients.sortedBy { it.id })
+        assertEquals(data.reminders.sortedBy { it.id }, snap.reminders.sortedBy { it.id })
+        assertEquals(data.calls, snap.calls)
+    }
+
+    @Test(expected = BackupFormatException::class)
+    fun rejectsForeignFile() {
+        BackupCodec.decode("""{"app":"SomethingElse","format":1}""")
+    }
+
+    @Test(expected = BackupFormatException::class)
+    fun rejectsGarbage() {
+        BackupCodec.decode("not json at all")
+    }
+}

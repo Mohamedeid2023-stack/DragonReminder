@@ -43,7 +43,14 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         // Re-register alarms each time the app opens (cheap, idempotent, self-healing).
-        dragonApp.appScope.launch { dragonApp.repository.rescheduleAll() }
+        dragonApp.appScope.launch {
+            dragonApp.repository.rescheduleAll()
+            try {
+                dragonApp.backup.autoBackupIfDue()
+            } catch (e: Exception) {
+                android.util.Log.w("DragonReminder", "Auto backup failed", e)
+            }
+        }
         setContent {
             DragonTheme {
                 FirstLaunchPermissions()

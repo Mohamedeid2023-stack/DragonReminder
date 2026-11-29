@@ -20,6 +20,7 @@ class ClientRepository(context: Context) {
     /** Deletes the client; its reminders are kept but no longer linked. */
     suspend fun delete(id: Long) {
         db.reminderDao().unlinkClient(id)
+        db.callLogDao().unlinkClient(id)
         dao.delete(id)
     }
 }

@@ -65,6 +65,14 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import com.dragon.reminder.util.Fmt
+import com.dragon.reminder.data.BackupManager
+import com.dragon.reminder.data.BackupFormatException
+import com.dragon.reminder.data.BackupData
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,6 +187,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
+
+            BackupBlock(autoBackup = settings.autoBackup, lastBackupAt = settings.lastBackupAt, lastAutoBackupAt = settings.lastAutoBackupAt)
 
             Block("اختبار سريع") {
                 Text(
@@ -309,3 +319,130 @@ private fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 const val DEVELOPER_FACEBOOK_URL = "https://www.facebook.com/share/1DtpmwzTfm/"
+
+@Composable
+private fun BackupBlock(autoBackup: Boolean, lastBackupAt: Long, lastAutoBackupAt: Long) {
+    val context = LocalContext.current
+    val app = context.dragonApp
+    val scope = rememberCoroutineScope()
+    var pendingRestore by remember { mutableStateOf<BackupData?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                try {
+                    val data = withContext(Dispatchers.IO) { app.backup.exportTo(uri) }
+                    Toast.makeText(
+                        context,
+                        "تم حفظ النسخة ✓ (${data.clients.size} عميل، ${data.reminders.size} تذكير)",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "فشل الحفظ: ${e.message}", Toast.LENGTH_LONG).show()
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    pendingRestore = withContext(Dispatchers.IO) { app.backup.read(uri) }
+                } catch (e: BackupFormatException) {
+                    Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "تعذّر قراءة الملف", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    Block("💾 النسخ الاحتياطي") {
+        Text(
+            "احفظ كل العملاء والتذكيرات والمبالغ وسجل المكالمات في ملف، واستعدها على نفس الهاتف أو على هاتف جديد.",
+            color = DragonColors.TextDim,
+            fontSize = 13.sp,
+        )
+        Text(
+            "آخر نسخة يدوية: " + if (lastBackupAt > 0) Fmt.dateTime(lastBackupAt) else "لم تُحفظ بعد",
+            color = if (lastBackupAt > 0) DragonColors.Text else DragonColors.Danger,
+            fontSize = 13.sp,
+        )
+        Button(
+            onClick = {
+                val day = java.time.LocalDate.now().toString()
+                exportLauncher.launch("DragonReminder-backup-$day.json")
+            },
+            enabled = !busy,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = DragonColors.Gold,
+                contentColor = DragonColors.Black,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("💾 حفظ نسخة احتياطية الآن", fontWeight = FontWeight.Bold) }
+        OutlinedButton(
+            onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("📂 استعادة من ملف نسخة احتياطية") }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            SwitchRow(title = "نسخة تلقائية يومية في مجلد التنزيلات", checked = autoBackup) { v ->
+                scope.launch {
+                    app.settings.setAutoBackup(v)
+                    if (v) withContext(Dispatchers.IO) { app.backup.autoBackupIfDue(force = true) }
+                }
+            }
+            Text(
+                "المكان: التنزيلات ← DragonReminder ← ${BackupManager.AUTO_FILE}\n" +
+                    "آخر نسخة تلقائية: " + if (lastAutoBackupAt > 0) Fmt.dateTime(lastAutoBackupAt) else "لم تتم بعد",
+                color = DragonColors.TextDim,
+                fontSize = 12.sp,
+            )
+        }
+        Text(
+            "💡 انقل ملف النسخة إلى Google Drive أو أرسله لنفسك على واتساب ليبقى آمناً حتى لو ضاع الهاتف.",
+            color = DragonColors.GoldLight,
+            fontSize = 12.sp,
+        )
+    }
+
+    pendingRestore?.let { data ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("استعادة النسخة الاحتياطية؟") },
+            text = {
+                Text(
+                    "النسخة بتاريخ ${if (data.exportedAt > 0) Fmt.dateTime(data.exportedAt) else "غير معروف"}\n" +
+                        "تحتوي على ${data.clients.size} عميل، ${data.reminders.size} تذكير، ${data.calls.size} مكالمة.\n\n" +
+                        "⚠️ ستُستبدل كل البيانات الحالية في التطبيق بمحتوى هذه النسخة."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    busy = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { app.backup.restore(data) }
+                            Toast.makeText(context, "تمت الاستعادة بنجاح ✓", Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "فشلت الاستعادة: ${e.message}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text("استعادة", color = DragonColors.Danger, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("إلغاء") } },
+        )
+    }
+}

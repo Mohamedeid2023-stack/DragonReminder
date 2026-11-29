@@ -7,10 +7,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Reminder::class, Client::class], version = 2, exportSchema = false)
+@Database(entities = [Reminder::class, Client::class, CallLog::class], version = 3, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun clientDao(): ClientDao
+    abstract fun callLogDao(): CallLogDao
 
     companion object {
         const val NAME = "dragon_reminder.db"
@@ -35,6 +36,24 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 -> v3: call outcome log. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `call_logs` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`clientId` INTEGER, " +
+                        "`reminderId` INTEGER, " +
+                        "`phone` TEXT NOT NULL, " +
+                        "`contactName` TEXT, " +
+                        "`outcome` TEXT NOT NULL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`at` INTEGER NOT NULL, " +
+                        "`followUpAt` INTEGER)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -45,7 +64,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun build(context: Context, name: String): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
