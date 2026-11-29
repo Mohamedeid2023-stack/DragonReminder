@@ -27,6 +27,7 @@ object Notifications {
     const val CHANNEL_PRE = "dragon_pre_v1"
     const val ALARM_NOTIFICATION_ID = 7001
     const val MISSED_NOTIFICATION_ID = 7002
+    const val CALL_PROMPT_NOTIFICATION_ID = 7003
     private const val PRE_NOTIFICATION_BASE = 100_000
     private val GOLD = Color.rgb(0xD4, 0xAF, 0x37)
 
@@ -157,6 +158,35 @@ object Notifications {
         } catch (e: SecurityException) {
             // Permission revoked; nothing else to do.
         }
+    }
+
+    /** "How did the call go?" — opens the app, which shows the outcome dialog. */
+    fun showCallPrompt(context: Context, call: com.dragon.reminder.util.PendingCall) {
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context, CALL_PROMPT_NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val who = call.name?.takeIf { it.isNotBlank() } ?: call.phone
+        val n = NotificationCompat.Builder(context, CHANNEL_INFO)
+            .setSmallIcon(R.drawable.ic_stat_dragon)
+            .setColor(GOLD)
+            .setContentTitle("📞 كيف كانت المكالمة مع $who؟")
+            .setContentText("اضغط لتسجيل النتيجة وإنشاء متابعة تلقائية")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            context.getSystemService(NotificationManager::class.java).notify(CALL_PROMPT_NOTIFICATION_ID, n)
+        } catch (e: SecurityException) {
+            // Permission revoked; nothing else to do.
+        }
+    }
+
+    fun cancelCallPrompt(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(CALL_PROMPT_NOTIFICATION_ID)
     }
 
     fun showMissed(context: Context, count: Int) {

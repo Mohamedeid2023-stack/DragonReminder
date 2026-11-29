@@ -61,6 +61,8 @@ import com.dragon.reminder.data.Client
 import com.dragon.reminder.data.Reminder
 import com.dragon.reminder.domain.Money
 import com.dragon.reminder.util.Contact
+import com.dragon.reminder.util.CallTracker
+import com.dragon.reminder.util.PendingCall
 import com.dragon.reminder.dragonApp
 import com.dragon.reminder.ui.components.DragonLogo
 import com.dragon.reminder.ui.theme.DragonColors
@@ -109,9 +111,16 @@ class AlarmActivity : ComponentActivity() {
         if (id >= 0) shownId.longValue = id
         if (intent?.action == ACTION_CALL && id >= 0) {
             lifecycleScope.launch {
-                val phone = dragonApp.repository.get(id)?.phone
+                val r = dragonApp.repository.get(id)
+                val phone = r?.phone
                 AlarmService.send(this@AlarmActivity, AlarmService.ACTION_STOP, id)
-                if (!phone.isNullOrBlank()) dial(phone) else finish()
+                if (r != null && !phone.isNullOrBlank()) {
+                    val clientName = r.clientId?.let { dragonApp.clients.get(it)?.name }
+                    trackCall(r, phone, clientName)
+                    dial(phone)
+                } else {
+                    finish()
+                }
             }
         }
     }
@@ -138,6 +147,13 @@ class AlarmActivity : ComponentActivity() {
     private fun snooze(id: Long) {
         AlarmService.send(this, AlarmService.ACTION_SNOOZE, id)
         if (AlarmService.ringing.value == null) finish()
+    }
+
+    private fun trackCall(r: Reminder, phone: String, clientName: String?) {
+        CallTracker.start(
+            this,
+            PendingCall(phone, clientName ?: r.title, r.clientId, r.id, r.title, System.currentTimeMillis()),
+        )
     }
 
     /** Opens the dialer pre-filled; the user presses the call button himself. */
@@ -205,6 +221,7 @@ class AlarmActivity : ComponentActivity() {
             onSnooze = { snooze(id) },
             onCall = { phone ->
                 AlarmService.send(this, AlarmService.ACTION_STOP, id)
+                reminder?.let { trackCall(it, phone, client?.name) }
                 dial(phone)
             },
             onWhatsApp = { r, phone ->

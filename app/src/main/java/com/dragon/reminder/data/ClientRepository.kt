@@ -10,6 +10,7 @@ class ClientRepository(context: Context) {
     fun observeAll(): Flow<List<Client>> = dao.observeAll()
     fun observe(id: Long): Flow<Client?> = dao.observe(id)
     suspend fun get(id: Long): Client? = dao.get(id)
+    fun observeCalls(clientId: Long): Flow<List<CallLog>> = db.callLogDao().observeByClient(clientId)
 
     /** Insert or update. Returns the client id. */
     suspend fun save(client: Client): Long =

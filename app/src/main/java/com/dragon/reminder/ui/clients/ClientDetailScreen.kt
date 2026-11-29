@@ -52,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dragon.reminder.data.CallLog
 import com.dragon.reminder.data.Reminder
+import com.dragon.reminder.domain.CallOutcome
 import com.dragon.reminder.domain.Money
 import com.dragon.reminder.domain.Stats
 import com.dragon.reminder.domain.WhatsApp
@@ -60,6 +62,11 @@ import com.dragon.reminder.dragonApp
 import com.dragon.reminder.ui.theme.DragonColors
 import com.dragon.reminder.util.Contact
 import com.dragon.reminder.util.Fmt
+import com.dragon.reminder.util.StatementPdf
+import com.dragon.reminder.domain.StatementBuilder
+import androidx.compose.material3.OutlinedButton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,10 +84,13 @@ fun ClientDetailScreen(
     val remindersFlow = remember(clientId) { app.repository.observeByClient(clientId) }
     val client by clientFlow.collectAsStateWithLifecycle(initialValue = null)
     val reminders by remindersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val callsFlow = remember(clientId) { app.clients.observeCalls(clientId) }
+    val calls by callsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val summary = Stats.client(reminders, System.currentTimeMillis())
 
     var editing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var makingPdf by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -142,11 +152,38 @@ fun ClientDetailScreen(
                                 Text(c.notes, color = DragonColors.TextDim, fontSize = 14.sp)
                             }
                             val phone = c.phone
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (makingPdf) return@OutlinedButton
+                                    makingPdf = true
+                                    scope.launch {
+                                        try {
+                                            val file = withContext(Dispatchers.IO) {
+                                                StatementPdf.create(context, c, StatementBuilder.build(reminders))
+                                            }
+                                            context.startActivity(StatementPdf.shareIntent(context, file, c))
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "تعذّر إنشاء الكشف: ${e.message}", Toast.LENGTH_LONG).show()
+                                        } finally {
+                                            makingPdf = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                border = BorderStroke(1.dp, DragonColors.Gold),
+                            ) {
+                                Text(
+                                    if (makingPdf) "⏳ جارٍ إنشاء الكشف…" else "📄 كشف حساب PDF وإرساله",
+                                    color = DragonColors.GoldLight,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                             if (!phone.isNullOrBlank()) {
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(8.dp))
                                 Row {
                                     Button(
-                                        onClick = { Contact.dial(context, phone) },
+                                        onClick = { Contact.call(context, phone, c.name, c.id) },
                                         modifier = Modifier.weight(1f),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = DragonColors.GreenBright,
@@ -179,6 +216,17 @@ fun ClientDetailScreen(
                         StatBox("تم تحصيله", Money.format(summary.collected), Modifier.weight(1f))
                     }
                 }
+                if (calls.isNotEmpty()) {
+                    item {
+                        Text(
+                            "📞 سجل المكالمات",
+                            color = DragonColors.Gold,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(calls, key = { "call_${it.id}" }) { log -> CallRow(log) }
+                }
                 item {
                     Text(
                         "سجل التذكيرات",
@@ -199,7 +247,7 @@ fun ClientDetailScreen(
                         )
                     }
                 }
-                items(reminders, key = { it.id }) { r -> HistoryRow(r) { onEditReminder(r.id) } }
+                items(reminders, key = { "rem_${it.id}" }) { r -> HistoryRow(r) { onEditReminder(r.id) } }
             }
         }
     }
@@ -290,6 +338,30 @@ private fun HistoryRow(r: Reminder, onClick: () -> Unit) {
                 collected != null -> Text("✅ " + Money.format(collected), fontSize = 13.sp, color = DragonColors.GreenBright)
                 amount != null -> Text(Money.format(amount), fontSize = 13.sp, color = DragonColors.Gold, fontWeight = FontWeight.Bold)
                 done -> Text("مكتمل", fontSize = 12.sp, color = DragonColors.TextDim)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CallRow(log: CallLog) {
+    val outcome = CallOutcome.from(log.outcome)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = DragonColors.Card),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(Modifier.padding(12.dp).fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(outcome?.emoji ?: "📞", fontSize = 18.sp)
+                Spacer(Modifier.width(8.dp))
+                Text(outcome?.label ?: log.outcome, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(Fmt.dateTime(log.at), fontSize = 12.sp, color = DragonColors.TextDim)
+            }
+            if (log.notes.isNotBlank()) {
+                Text(log.notes, fontSize = 13.sp, color = DragonColors.TextDim)
+            }
+            log.followUpAt?.let {
+                Text("🔔 متابعة: " + Fmt.dateTime(it), fontSize = 12.sp, color = DragonColors.GoldLight)
             }
         }
     }

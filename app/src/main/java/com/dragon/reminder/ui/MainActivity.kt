@@ -23,6 +23,7 @@ import androidx.navigation.navArgument
 import com.dragon.reminder.dragonApp
 import com.dragon.reminder.ui.clients.ClientDetailScreen
 import com.dragon.reminder.ui.clients.ClientsScreen
+import com.dragon.reminder.ui.components.CallOutcomePrompt
 import com.dragon.reminder.ui.edit.EditReminderScreen
 import com.dragon.reminder.ui.home.HomeScreen
 import com.dragon.reminder.ui.settings.SettingsScreen
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
             DragonTheme {
                 FirstLaunchPermissions()
                 AppNavigation()
+                CallOutcomePrompt()
             }
         }
     }

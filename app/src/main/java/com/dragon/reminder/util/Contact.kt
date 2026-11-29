@@ -37,6 +37,19 @@ object Contact {
 
     fun dial(context: Context, phone: String) = start(context, dialIntent(phone), "لا يوجد تطبيق اتصال")
 
+    /** Opens the dialer and remembers the call so the app can ask for its outcome afterwards. */
+    fun call(
+        context: Context,
+        phone: String,
+        name: String?,
+        clientId: Long?,
+        reminderId: Long? = null,
+        title: String? = null,
+    ) {
+        CallTracker.start(context, PendingCall(phone, name, clientId, reminderId, title, System.currentTimeMillis()))
+        dial(context, phone)
+    }
+
     fun whatsapp(context: Context, phone: String, text: String) {
         val intent = whatsappIntent(phone, text)
         if (intent == null) {

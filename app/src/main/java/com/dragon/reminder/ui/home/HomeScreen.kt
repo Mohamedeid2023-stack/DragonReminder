@@ -562,7 +562,7 @@ private fun ReminderCard(
                     if (r.preReminderMinutes > 0 && !completed) SmallTag("⏳")
                     if (r.hasPhone()) {
                         AssistChip(
-                            onClick = { dial(context, r.phone!!) },
+                            onClick = { Contact.call(context, r.phone!!, clientName ?: r.title, r.clientId, r.id, r.title) },
                             label = { Text("اتصال", fontSize = 12.sp) },
                             leadingIcon = {
                                 Icon(Icons.Filled.Call, null, tint = DragonColors.GreenBright)
