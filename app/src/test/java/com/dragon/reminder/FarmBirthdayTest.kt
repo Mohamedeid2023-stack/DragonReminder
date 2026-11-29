@@ -30,6 +30,14 @@ class FarmBirthdayTest {
     }
 
     @Test
+    fun repeatedDosesAndMethod() {
+        val steps = FarmSchedule.repeatedSteps("تجريع ديدان", "بالفم", 0, 90, 200)
+        assertEquals(listOf(0, 90, 180), steps.map { it.dayAge })
+        assertEquals("بالفم", FarmSchedule.methodFrom(FarmSchedule.message("دفعة 1", steps[1])))
+        assertEquals("", FarmSchedule.methodFrom("دفعة 1 • اليوم 7"))
+    }
+
+    @Test
     fun vaccinationDateFromBatchStart() {
         val start = LocalDate.of(2026, 11, 25).toEpochDay()
         assertEquals(ms(2026, 12, 2, 8, 0), FarmSchedule.dueAt(start, 7, 8, 0, zone))

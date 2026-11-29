@@ -25,7 +25,7 @@ class FarmRepositoryTest {
         val dao = AppDatabase.get(app).reminderDao()
         // Batch started 10 days ago: day-7 vaccine is past, day-14 and day-21 are upcoming.
         val start = LocalDate.now().minusDays(10).toEpochDay()
-        val batch = FarmBatch(name = "عنبر 1", animalType = "BROILER", startEpochDay = start, remindHour = 9, remindMinute = 0)
+        val batch = FarmBatch(name = "عنبر 1", animalType = "CALVES", startEpochDay = start, remindHour = 9, remindMinute = 0)
         val id = app.farm.createBatch(
             batch,
             listOf(VaccineStep(7, "هتشنر", "تقطير"), VaccineStep(14, "جمبورو", "مياه"), VaccineStep(21, "لاسوتا")),
@@ -35,14 +35,14 @@ class FarmRepositoryTest {
         assertEquals(ReminderStatus.COMPLETED, created[0].status)
         assertEquals(ReminderStatus.ACTIVE, created[1].status)
         assertEquals(FarmSchedule.dueAt(start, 14, 9, 0), created[1].triggerAt)
-        assertEquals("عنبر 1 • عمر 14 يوم • مياه", created[1].message)
+        assertEquals("عنبر 1 • اليوم 14 • مياه", created[1].message)
 
         // Move the batch start one day later and change the time: pending ones follow.
         val moved = app.farm.getBatch(id)!!.copy(name = "عنبر A", startEpochDay = start + 1, remindHour = 7)
         app.farm.updateBatch(moved)
         val after = dao.getByBatch(id).sortedBy { it.batchDay }
         assertEquals(FarmSchedule.dueAt(start + 1, 14, 7, 0), after[1].triggerAt)
-        assertEquals("عنبر A • عمر 14 يوم • مياه", after[1].message)
+        assertEquals("عنبر A • اليوم 14 • مياه", after[1].message)
         assertEquals(created[0].triggerAt, after[0].triggerAt) // already done: untouched
 
         app.farm.deleteBatch(id)

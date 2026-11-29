@@ -21,6 +21,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.dragon.reminder.dragonApp
+import com.dragon.reminder.ui.birthdays.BirthdaysScreen
+import com.dragon.reminder.ui.farm.BatchDetailScreen
+import com.dragon.reminder.ui.farm.BatchEditScreen
+import com.dragon.reminder.ui.farm.FarmScreen
 import com.dragon.reminder.ui.clients.ClientDetailScreen
 import com.dragon.reminder.ui.clients.ClientsScreen
 import com.dragon.reminder.ui.components.CallOutcomePrompt
@@ -90,6 +94,8 @@ private fun AppNavigation() {
                 onEdit = { id -> nav.navigate("edit/$id") },
                 onSettings = { nav.navigate("settings") },
                 onClients = { nav.navigate("clients") },
+                onFarm = { nav.navigate("farm") },
+                onBirthdays = { nav.navigate("birthdays") },
             )
         }
         composable(
@@ -105,6 +111,40 @@ private fun AppNavigation() {
                 initialClientId = clientId.takeIf { it > 0 },
                 onDone = { nav.popBackStack() },
             )
+        }
+        composable("farm") {
+            FarmScreen(
+                onBack = { nav.popBackStack() },
+                onOpenBatch = { id -> nav.navigate("batch/$id") },
+                onNewBatch = { nav.navigate("batch_edit/0") },
+            )
+        }
+        composable(
+            route = "batch/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            BatchDetailScreen(
+                batchId = entry.arguments?.getLong("id") ?: 0L,
+                onBack = { nav.popBackStack() },
+                onEditBatch = { id -> nav.navigate("batch_edit/$id") },
+            )
+        }
+        composable(
+            route = "batch_edit/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+        ) { entry ->
+            val id = entry.arguments?.getLong("id") ?: 0L
+            BatchEditScreen(
+                batchId = id,
+                onBack = { nav.popBackStack() },
+                onDone = { savedId ->
+                    nav.popBackStack()
+                    if (id == 0L) nav.navigate("batch/$savedId")
+                },
+            )
+        }
+        composable("birthdays") {
+            BirthdaysScreen(onBack = { nav.popBackStack() })
         }
         composable("clients") {
             ClientsScreen(

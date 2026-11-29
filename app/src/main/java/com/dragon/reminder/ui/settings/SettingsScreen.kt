@@ -251,7 +251,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 DragonLogo(size = 64.dp)
                 Text("DRAGON REMINDER", color = DragonColors.Gold, fontWeight = FontWeight.Black)
                 Text(
-                    "الإصدار 1.2.0",
+                    "الإصدار 1.3.0",
                     color = DragonColors.TextDim,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center,

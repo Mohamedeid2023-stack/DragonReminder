@@ -144,7 +144,7 @@ class FarmRepository(context: Context) {
         db.reminderDao().getByBatch(batch.id).filter { it.isActive() }.forEach { r ->
             val day = r.batchDay ?: return@forEach
             val step = VaccineStep(day, r.title.removePrefix("💉 ").trim(), "")
-            val method = r.message.substringAfter(" يوم • ", "").takeIf { r.message.contains(" يوم • ") }.orEmpty()
+            val method = FarmSchedule.methodFrom(r.message)
             reminders.save(
                 r.copy(
                     triggerAt = FarmSchedule.dueAt(batch.startEpochDay, day, batch.remindHour, batch.remindMinute),

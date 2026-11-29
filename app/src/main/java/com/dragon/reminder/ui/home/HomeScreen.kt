@@ -107,6 +107,8 @@ fun HomeScreen(
     onEdit: (Long) -> Unit,
     onSettings: () -> Unit,
     onClients: () -> Unit = {},
+    onFarm: () -> Unit = {},
+    onBirthdays: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.dragonApp
@@ -183,6 +185,14 @@ fun HomeScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item { SectionButton("👥", "العملاء", onClients) }
+                item { SectionButton("🐂", "تحصينات المزرعة", onFarm) }
+                item { SectionButton("🎂", "أعياد الميلاد", onBirthdays) }
+            }
             if (state.money.hasAny) {
                 MoneyCard(state.money)
             }
@@ -712,4 +722,20 @@ private fun CollectDialog(reminder: Reminder, onDismiss: () -> Unit, onConfirm: 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
+}
+
+@Composable
+private fun SectionButton(emoji: String, label: String, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = DragonColors.Card),
+        border = BorderStroke(1.dp, DragonColors.Gold.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(emoji, fontSize = 20.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(label, color = DragonColors.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+    }
 }

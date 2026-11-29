@@ -7,20 +7,22 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 enum class AnimalType(val label: String, val emoji: String) {
+    CALVES("عجول تسمين", "🐂"),
+    CATTLE("أبقار وجاموس", "🐄"),
+    SHEEP("أغنام وماعز", "🐑"),
     BROILER("دواجن تسمين", "🐔"),
     LAYER("دواجن بياض", "🥚"),
     DUCK("بط ورومي", "🦆"),
-    CATTLE("أبقار وجاموس", "🐄"),
-    SHEEP("أغنام وماعز", "🐑"),
     RABBIT("أرانب", "🐇"),
     OTHER("أخرى", "🌾");
 
     companion object {
         fun from(name: String?): AnimalType = entries.firstOrNull { it.name == name } ?: OTHER
+        val DEFAULT = CALVES
     }
 }
 
-/** One vaccination of a program, given at [dayAge] days of age. */
+/** One dose of a program, given on day [dayAge] counted from the batch's entry date (day 0). */
 data class VaccineStep(
     val dayAge: Int,
     val name: String,
@@ -55,17 +57,28 @@ object FarmSchedule {
             .atTime(LocalTime.of(hour, minute))
             .atZone(zone).toInstant().toEpochMilli()
 
-    /** Age of the batch in days today (day of arrival / hatching = day 0). */
+    /** Days since the batch entered the farm (entry day = day 0). */
     fun ageInDays(startEpochDay: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return ChronoUnit.DAYS.between(LocalDate.ofEpochDay(startEpochDay), today)
     }
 
+    const val SEP = " • "
+
     fun title(step: VaccineStep): String = "💉 ${step.name}"
 
+    /** Recovers the method written in [message] (third part), if any. */
+    fun methodFrom(message: String): String = message.split(SEP).getOrNull(2).orEmpty()
+
+    /** Doses every [everyDays] days from [fromDay] up to [toDay] (inclusive), e.g. deworming every 90 days. */
+    fun repeatedSteps(name: String, method: String, fromDay: Int, everyDays: Int, toDay: Int): List<VaccineStep> {
+        if (everyDays <= 0 || toDay < fromDay || name.isBlank()) return emptyList()
+        return (fromDay..toDay step everyDays).take(60).map { VaccineStep(it, name.trim(), method.trim()) }
+    }
+
     fun message(batchName: String, step: VaccineStep): String = buildString {
-        append(batchName).append(" • عمر ").append(step.dayAge).append(" يوم")
-        if (step.method.isNotBlank()) append(" • ").append(step.method)
+        append(batchName).append(SEP).append("اليوم ").append(step.dayAge)
+        if (step.method.isNotBlank()) append(SEP).append(step.method)
     }
 }
 
