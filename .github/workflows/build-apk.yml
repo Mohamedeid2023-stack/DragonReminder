@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,3 +61,19 @@ jobs:
           name: DragonReminder-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: ignore
+
+      - name: Publish APK as GitHub Release (direct download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/DragonReminder-debug.apk
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk dist/DragonReminder-release.apk
+          fi
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" dist/*.apk \
+            --repo "${{ github.repository }}" \
+            --title "DRAGON REMINDER - build ${{ github.run_number }}" \
+            --notes "ثبّت DragonReminder-debug.apk على هاتفك. (Commit ${{ github.sha }})" \
+            --latest
