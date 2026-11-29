@@ -35,6 +35,18 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders")
     suspend fun getAll(): List<Reminder>
 
+    @Query("SELECT * FROM reminders WHERE batchId = :batchId ORDER BY triggerAt ASC")
+    fun observeByBatch(batchId: Long): Flow<List<Reminder>>
+
+    @Query("SELECT * FROM reminders WHERE batchId = :batchId")
+    suspend fun getByBatch(batchId: Long): List<Reminder>
+
+    @Query("SELECT * FROM reminders WHERE type = 'VACCINATION' AND status = 'ACTIVE' ORDER BY triggerAt ASC")
+    fun observeVaccinations(): Flow<List<Reminder>>
+
+    @Query("SELECT * FROM reminders WHERE type = 'BIRTHDAY' ORDER BY triggerAt ASC")
+    fun observeBirthdays(): Flow<List<Reminder>>
+
     @Query("DELETE FROM reminders")
     suspend fun deleteAll()
 

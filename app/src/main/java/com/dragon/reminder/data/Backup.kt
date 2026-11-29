@@ -17,6 +17,8 @@ data class BackupData(
     val clients: List<Client>,
     val reminders: List<Reminder>,
     val calls: List<CallLog>,
+    val batches: List<FarmBatch> = emptyList(),
+    val programs: List<VaccineProgram> = emptyList(),
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -34,6 +36,8 @@ object BackupCodec {
         root.put("clients", JSONArray().apply { data.clients.forEach { put(client(it)) } })
         root.put("reminders", JSONArray().apply { data.reminders.forEach { put(reminder(it)) } })
         root.put("calls", JSONArray().apply { data.calls.forEach { put(call(it)) } })
+        root.put("batches", JSONArray().apply { data.batches.forEach { put(batch(it)) } })
+        root.put("programs", JSONArray().apply { data.programs.forEach { put(program(it)) } })
         return root.toString(2)
     }
 
@@ -52,6 +56,8 @@ object BackupCodec {
             clients = root.optJSONArray("clients").objects().map { readClient(it) },
             reminders = root.optJSONArray("reminders").objects().map { readReminder(it) },
             calls = root.optJSONArray("calls").objects().map { readCall(it) },
+            batches = root.optJSONArray("batches").objects().map { readBatch(it) },
+            programs = root.optJSONArray("programs").objects().map { readProgram(it) },
         )
     }
 
@@ -72,6 +78,17 @@ object BackupCodec {
         .putOpt2("amount", r.amount).putOpt2("collectedAmount", r.collectedAmount)
         .putOpt2("collectedAt", r.collectedAt).putOpt2("whatsappMessage", r.whatsappMessage)
         .put("preReminderMinutes", r.preReminderMinutes)
+        .putOpt2("batchId", r.batchId).putOpt2("batchDay", r.batchDay).putOpt2("birthYear", r.birthYear)
+
+    private fun batch(b: FarmBatch) = JSONObject()
+        .put("id", b.id).put("name", b.name).put("animalType", b.animalType)
+        .put("startEpochDay", b.startEpochDay).putOpt2("count", b.count).put("notes", b.notes)
+        .put("remindHour", b.remindHour).put("remindMinute", b.remindMinute)
+        .put("preReminderMinutes", b.preReminderMinutes).put("createdAt", b.createdAt)
+
+    private fun program(p: VaccineProgram) = JSONObject()
+        .put("id", p.id).put("name", p.name).put("animalType", p.animalType)
+        .put("steps", p.steps).put("createdAt", p.createdAt)
 
     private fun call(c: CallLog) = JSONObject()
         .put("id", c.id).putOpt2("clientId", c.clientId).putOpt2("reminderId", c.reminderId)
@@ -115,6 +132,30 @@ object BackupCodec {
         collectedAt = o.long("collectedAt"),
         whatsappMessage = o.str("whatsappMessage"),
         preReminderMinutes = o.optInt("preReminderMinutes", 0),
+        batchId = o.long("batchId"),
+        batchDay = o.long("batchDay")?.toInt(),
+        birthYear = o.long("birthYear")?.toInt(),
+    )
+
+    private fun readBatch(o: JSONObject) = FarmBatch(
+        id = o.getLong("id"),
+        name = o.getString("name"),
+        animalType = o.optString("animalType", "OTHER"),
+        startEpochDay = o.getLong("startEpochDay"),
+        count = o.long("count")?.toInt(),
+        notes = o.optString("notes", ""),
+        remindHour = o.optInt("remindHour", 8),
+        remindMinute = o.optInt("remindMinute", 0),
+        preReminderMinutes = o.optInt("preReminderMinutes", 0),
+        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+    )
+
+    private fun readProgram(o: JSONObject) = VaccineProgram(
+        id = o.getLong("id"),
+        name = o.getString("name"),
+        animalType = o.optString("animalType", "OTHER"),
+        steps = o.optString("steps", ""),
+        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
     )
 
     private fun readCall(o: JSONObject) = CallLog(
@@ -139,6 +180,8 @@ class BackupManager(private val context: Context) {
         clients = db.clientDao().getAll(),
         reminders = db.reminderDao().getAll(),
         calls = db.callLogDao().getAll(),
+        batches = db.farmDao().allBatches(),
+        programs = db.farmDao().allPrograms(),
     )
 
     /** Writes a backup to a file the user picked. */
@@ -165,6 +208,10 @@ class BackupManager(private val context: Context) {
             db.callLogDao().deleteAll()
             db.reminderDao().deleteAll()
             db.clientDao().deleteAll()
+            db.farmDao().deleteAllBatches()
+            db.farmDao().deleteAllPrograms()
+            db.farmDao().insertBatches(data.batches)
+            db.farmDao().insertPrograms(data.programs)
             db.clientDao().insertAll(data.clients)
             db.reminderDao().insertAll(data.reminders)
             db.callLogDao().insertAll(data.calls)
@@ -184,7 +231,7 @@ class BackupManager(private val context: Context) {
         val now = System.currentTimeMillis()
         if (!force && now - s.lastAutoBackupAt < 20 * 60 * 60 * 1000L) return false
         val data = snapshot()
-        if (data.reminders.isEmpty() && data.clients.isEmpty()) return false
+        if (data.reminders.isEmpty() && data.clients.isEmpty() && data.batches.isEmpty()) return false
 
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI

@@ -7,6 +7,8 @@ enum class ReminderType(val label: String, val emoji: String) {
     COLLECTION("تحصيل مبلغ", "💰"),
     MEETING("اجتماع", "🤝"),
     WORK_TASK("مهمة عمل", "💼"),
+    VACCINATION("تحصين المزرعة", "💉"),
+    BIRTHDAY("عيد ميلاد", "🎂"),
     GENERAL("تذكير عام", "🔔");
 
     companion object {
@@ -18,7 +20,8 @@ enum class RepeatMode(val label: String) {
     NONE("بدون تكرار"),
     DAILY("يومياً"),
     WEEKLY("أسبوعياً"),
-    MONTHLY("شهرياً");
+    MONTHLY("شهرياً"),
+    YEARLY("سنوياً");
 
     companion object {
         fun from(name: String?): RepeatMode = entries.firstOrNull { it.name == name } ?: NONE

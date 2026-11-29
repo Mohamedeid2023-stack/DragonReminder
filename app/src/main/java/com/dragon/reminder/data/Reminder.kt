@@ -37,6 +37,13 @@ data class Reminder(
     val whatsappMessage: String? = null,
     /** Gentle heads-up this many minutes before the alarm (0 = off). */
     val preReminderMinutes: Int = 0,
+    // ---- v4 ----
+    /** Farm batch this vaccination belongs to. */
+    val batchId: Long? = null,
+    /** Age in days of the batch on the vaccination date. */
+    val batchDay: Int? = null,
+    /** Birth year for birthdays (optional, used to show the age). */
+    val birthYear: Int? = null,
 ) {
     fun nextFireAt(): Long = snoozedUntil ?: triggerAt
     fun reminderType(): ReminderType = ReminderType.from(type)

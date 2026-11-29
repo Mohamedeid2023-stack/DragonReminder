@@ -6,6 +6,8 @@ import com.dragon.reminder.data.BackupData
 import com.dragon.reminder.data.BackupFormatException
 import com.dragon.reminder.data.CallLog
 import com.dragon.reminder.data.Client
+import com.dragon.reminder.data.FarmBatch
+import com.dragon.reminder.data.VaccineProgram
 import com.dragon.reminder.data.Reminder
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -36,6 +38,14 @@ class BackupTest {
                     preReminderMinutes = 60,
                 ),
                 Reminder(
+                    id = 11, title = "💉 هتشنر", triggerAt = future, type = "VACCINATION", createdAt = 5L,
+                    batchId = 2, batchDay = 7, preReminderMinutes = 1440,
+                ),
+                Reminder(
+                    id = 12, title = "أمي", triggerAt = future, type = "BIRTHDAY", repeat = "YEARLY",
+                    createdAt = 6L, birthYear = 1965,
+                ),
+                Reminder(
                     id = 10, title = "قديم", triggerAt = 1000L, status = "COMPLETED", completedAt = 2000L,
                     createdAt = 4L, amount = 300.0, collectedAmount = 300.0, collectedAt = 2000L, clientId = 6,
                 ),
@@ -43,6 +53,14 @@ class BackupTest {
             calls = listOf(
                 CallLog(id = 3, clientId = 5, reminderId = 9, phone = "01001234567", contactName = "أحمد محمود",
                     outcome = "NO_ANSWER", notes = "مشغول", at = 5L, followUpAt = 6L),
+            ),
+            batches = listOf(
+                FarmBatch(id = 2, name = "عنبر 1", animalType = "BROILER", startEpochDay = 20_000L, count = 5000,
+                    notes = "كتكوت أبيض", remindHour = 8, remindMinute = 30, preReminderMinutes = 1440, createdAt = 7L),
+            ),
+            programs = listOf(
+                VaccineProgram(id = 4, name = "برنامج الطبيب", animalType = "BROILER",
+                    steps = "7\tهتشنر\tتقطير\n14\tجمبورو\tمياه الشرب", createdAt = 8L),
             ),
         )
     }
@@ -63,6 +81,8 @@ class BackupTest {
         assertEquals(data.clients.sortedBy { it.id }, snap.clients.sortedBy { it.id })
         assertEquals(data.reminders.sortedBy { it.id }, snap.reminders.sortedBy { it.id })
         assertEquals(data.calls, snap.calls)
+        assertEquals(data.batches, snap.batches)
+        assertEquals(data.programs, snap.programs)
     }
 
     @Test(expected = BackupFormatException::class)

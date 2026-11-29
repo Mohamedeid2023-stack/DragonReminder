@@ -26,9 +26,10 @@ object Contact {
     fun whatsappText(r: Reminder, clientName: String?): String {
         val template = r.whatsappMessage?.takeIf { it.isNotBlank() }
             ?: WhatsApp.defaultTemplate(r.reminderType())
+        val name = clientName ?: if (r.reminderType() == com.dragon.reminder.domain.ReminderType.BIRTHDAY) r.title else null
         return WhatsApp.fill(
             template = template,
-            name = clientName,
+            name = name,
             amount = r.amount,
             date = Fmt.date(r.triggerAt),
             time = Fmt.time(r.triggerAt),

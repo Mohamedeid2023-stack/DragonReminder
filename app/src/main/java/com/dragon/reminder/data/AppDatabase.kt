@@ -7,11 +7,16 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Reminder::class, Client::class, CallLog::class], version = 3, exportSchema = false)
+@Database(
+    entities = [Reminder::class, Client::class, CallLog::class, FarmBatch::class, VaccineProgram::class],
+    version = 4,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun clientDao(): ClientDao
     abstract fun callLogDao(): CallLogDao
+    abstract fun farmDao(): FarmDao
 
     companion object {
         const val NAME = "dragon_reminder.db"
@@ -54,6 +59,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 -> v4: farm vaccinations + birthdays. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `reminders` ADD COLUMN `batchId` INTEGER")
+                db.execSQL("ALTER TABLE `reminders` ADD COLUMN `batchDay` INTEGER")
+                db.execSQL("ALTER TABLE `reminders` ADD COLUMN `birthYear` INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `farm_batches` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`animalType` TEXT NOT NULL, " +
+                        "`startEpochDay` INTEGER NOT NULL, " +
+                        "`count` INTEGER, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`remindHour` INTEGER NOT NULL, " +
+                        "`remindMinute` INTEGER NOT NULL, " +
+                        "`preReminderMinutes` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `vaccine_programs` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`animalType` TEXT NOT NULL, " +
+                        "`steps` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -64,7 +99,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun build(context: Context, name: String): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, name)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

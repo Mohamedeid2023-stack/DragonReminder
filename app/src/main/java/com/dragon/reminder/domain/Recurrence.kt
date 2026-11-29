@@ -22,6 +22,7 @@ object Recurrence {
                 RepeatMode.DAILY -> base.plusDays(n)
                 RepeatMode.WEEKLY -> base.plusWeeks(n)
                 RepeatMode.MONTHLY -> base.plusMonths(n)
+                RepeatMode.YEARLY -> base.plusYears(n)
                 RepeatMode.NONE -> return null
             }.toInstant().toEpochMilli()
             if (candidate > now) return candidate

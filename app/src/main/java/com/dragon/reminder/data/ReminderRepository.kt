@@ -19,6 +19,7 @@ class ReminderRepository(context: Context) {
     fun observeAll(): Flow<List<Reminder>> = dao.observeAll()
     fun observe(id: Long): Flow<Reminder?> = dao.observe(id)
     fun observeByClient(clientId: Long): Flow<List<Reminder>> = dao.observeByClient(clientId)
+    fun observeBirthdays(): Flow<List<Reminder>> = dao.observeBirthdays()
     suspend fun get(id: Long): Reminder? = dao.get(id)
 
     fun canScheduleExact(): Boolean = scheduler.canScheduleExact()
